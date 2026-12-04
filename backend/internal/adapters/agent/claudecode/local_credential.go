@@ -142,8 +142,9 @@ func (p *Plugin) augmentCredential(env map[string]string, dataDir string) {
 // ~/.claude/.credentials.json, or the keychain.
 func hasNativeCredential(ctx context.Context, env map[string]string) bool {
 	opts := (agentcreds.ResolveOptions{
-		AllowKeychain: true,
-		CommandEnv:    env,
+		AllowKeychain:         true,
+		AllowUserAPIKeyHelper: true,
+		CommandEnv:            env,
 	}).WithClaudeSettings(ctx)
 	_, found := agentcreds.ResolveLocal(ctx, agentcreds.ProviderFirstParty, opts)
 	return found

@@ -46,7 +46,7 @@ import (
 // The ladder is strictly additive at every step. A rung that cannot answer
 // hands down rather than guessing, and the whole thing terminates in a verdict
 // that never blocks a launch.
-const claudeAuthProbeTimeout = 3 * time.Second
+const claudeAuthProbeTimeout = 10 * time.Second
 
 // claudeCredentialEnv is the environment-variable ladder in the precedence
 // Claude Code itself applies.
@@ -68,7 +68,7 @@ func (p *Plugin) AuthStatus(ctx context.Context) (ports.AgentAuthStatus, error) 
 func credentialEvidence(credential agentcreds.Credential) domain.AgentAccountIdentity {
 	method := domain.AgentAccountMethodAccount
 	switch credential.Kind {
-	case agentcreds.KindAPIKey:
+	case agentcreds.KindAPIKey, agentcreds.KindAPIKeyHelper:
 		method = domain.AgentAccountMethodAPIKey
 	case agentcreds.KindOAuthToken, agentcreds.KindAuthToken:
 		method = domain.AgentAccountMethodToken
@@ -78,6 +78,8 @@ func credentialEvidence(credential agentcreds.Credential) domain.AgentAccountIde
 		return domain.KeychainSource().WithMethod(domain.AgentAccountMethodAccount)
 	case source == "credentials-file":
 		return authprobe.FileSource(filepath.Join(claudeConfigDir(), ".credentials.json")).WithMethod(domain.AgentAccountMethodAccount)
+	case source == "apiKeyHelper":
+		return authprobe.FileSource(filepath.Join(claudeConfigDir(), "settings.json")).WithMethod(domain.AgentAccountMethodAPIKey)
 	case envVarName.MatchString(source):
 		return domain.EnvironmentSource(source).WithMethod(method)
 	default:
@@ -164,8 +166,10 @@ func (p *Plugin) authStatusAndDiagnostics(ctx context.Context, workingDir string
 	})
 	reportedProvider, _ := agentcreds.ParseProvider(resolved.report.APIProvider)
 	// The CLI report speaks for the agent's credential only when it answered
-	// for the same provider.
-	reportApplies := resolved.cliOK && (resolved.provider == agentcreds.ProviderFirstParty || resolved.provider == reportedProvider)
+	// for the same provider (or via api_key_helper paired with a custom gateway).
+	helperGateway := resolved.provider == agentcreds.ProviderGateway &&
+		strings.EqualFold(strings.TrimSpace(resolved.report.AuthMethod), "api_key_helper")
+	reportApplies := resolved.cliOK && (resolved.provider == agentcreds.ProviderFirstParty || resolved.provider == reportedProvider || helperGateway)
 	report := claudeAuthReport{}
 	if reportApplies {
 		report = resolved.report
@@ -232,9 +236,10 @@ func (p *Plugin) resolveProviderContext(
 	reportFn func(context.Context, string, string, map[string]string) (claudeAuthReport, bool),
 ) claudeProviderContext {
 	opts := (agentcreds.ResolveOptions{
-		AllowKeychain: true,
-		WorkingDir:    workingDir,
-		CommandEnv:    env,
+		AllowKeychain:         true,
+		AllowUserAPIKeyHelper: true,
+		WorkingDir:            workingDir,
+		CommandEnv:            env,
 	}).WithClaudeSettings(ctx)
 	// `claude auth status` renews an expired stored login on its own, and a
 	// refused renewal wipes the login (#8724). Every Claude Code process that
@@ -379,7 +384,10 @@ var claudeNow = time.Now
 
 // InvalidateAuthCache drops the cached verdict. The runtime 401 handler calls
 // it: the provider has just contradicted whatever was stored.
-func InvalidateAuthCache() { claudeAuthCache.invalidate() }
+func InvalidateAuthCache() {
+	claudeAuthCache.invalidate()
+	agentcreds.InvalidateAPIKeyHelperCache()
+}
 
 // InvalidateAuthCache implements ports.AgentAuthCacheInvalidator.
 func (p *Plugin) InvalidateAuthCache() { InvalidateAuthCache() }
@@ -541,6 +549,10 @@ func claudeLocalAuthStatus(ctx context.Context, opts agentcreds.ResolveOptions) 
 			method = domain.AgentAccountMethodAPIKey
 		}
 		ports.RecordAuthEvidence(ctx, domain.EnvironmentSource(name).WithMethod(method))
+		return ports.AgentAuthStatusConfigured, nil
+	}
+	if settingsPath, ok := opts.UserAPIKeyHelperSettingsPath(); ok {
+		ports.RecordAuthEvidence(ctx, authprobe.FileSource(settingsPath).WithMethod(domain.AgentAccountMethodAPIKey))
 		return ports.AgentAuthStatusConfigured, nil
 	}
 	cfgPath, err := claudeConfigPath()

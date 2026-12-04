@@ -73,6 +73,9 @@ const (
 	KindOAuthToken Kind = "oauth_token" //nolint:gosec // Credential kind label, not a credential value.
 	// KindAuthToken is ANTHROPIC_AUTH_TOKEN, sent as a bearer token.
 	KindAuthToken Kind = "auth_token"
+	// KindAPIKeyHelper is a credential returned by Claude Code's user-level
+	// apiKeyHelper command, sent as both x-api-key and Bearer authorization.
+	KindAPIKeyHelper Kind = "api_key_helper" //nolint:gosec // Credential kind label, not a credential value.
 )
 
 // Credential is a secret plus the metadata needed to send it correctly.

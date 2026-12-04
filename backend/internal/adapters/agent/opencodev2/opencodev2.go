@@ -408,6 +408,8 @@ func (p *Plugin) SessionInfo(ctx context.Context, session ports.SessionRef) (por
 	return info, ok, nil
 }
 
+var opencodeAuthProbeTimeout = 12 * time.Second
+
 // AuthStatus reports authenticated integrations, including environment connections.
 // Keep this probe private so readiness never starts/replaces a shared service.
 func (p *Plugin) AuthStatus(ctx context.Context) (ports.AgentAuthStatus, error) {
@@ -419,7 +421,7 @@ func (p *Plugin) AuthStatus(ctx context.Context) (ports.AgentAuthStatus, error) 
 	if err != nil {
 		return ports.AgentAuthStatusUnknown, err
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	probeCtx, cancel := context.WithTimeout(ctx, opencodeAuthProbeTimeout)
 	defer cancel()
 	cmd := aoprocess.CommandContext(probeCtx, binary, "auth", "list", "--standalone", "--format", "json")
 	cmd.Env = append(os.Environ(), "XDG_DATA_HOME="+dataHome)
@@ -429,12 +431,18 @@ func (p *Plugin) AuthStatus(ctx context.Context) (ports.AgentAuthStatus, error) 
 		return ports.AgentAuthStatusUnknown, ctx.Err()
 	}
 	if err != nil {
+		if status, ok := opencodeConfigAuthStatus(ctx); ok {
+			return status, nil
+		}
 		return ports.AgentAuthStatusUnknown, nil
 	}
 	var integrations []struct {
 		Connections []json.RawMessage `json:"connections"`
 	}
 	if err := json.Unmarshal(out, &integrations); err != nil {
+		if status, ok := opencodeConfigAuthStatus(ctx); ok {
+			return status, nil
+		}
 		return ports.AgentAuthStatusUnknown, nil
 	}
 	for _, integration := range integrations {
@@ -442,6 +450,9 @@ func (p *Plugin) AuthStatus(ctx context.Context) (ports.AgentAuthStatus, error) 
 			ports.RecordAuthEvidence(ctx, domain.CommandSource(binary, "auth", "list"))
 			return ports.AgentAuthStatusAuthorized, nil
 		}
+	}
+	if status, ok := opencodeConfigAuthStatus(ctx); ok {
+		return status, nil
 	}
 	return ports.AgentAuthStatusUnknown, nil
 }

@@ -21,8 +21,8 @@ import (
 const (
 	defaultDisplayReadinessTTL  = 5 * time.Minute
 	defaultLaunchReadinessTTL   = 30 * time.Second
-	defaultInstallCheckTimeout  = 2 * time.Second
-	opencodeInstallCheckTimeout = 12 * time.Second
+	defaultInstallCheckTimeout  = 10 * time.Second
+	opencodeInstallCheckTimeout = 25 * time.Second
 	// Gemini's --version probe runs Node through the npm launcher; the adapter
 	// allows it 10s, and on Windows a warm probe alone takes several seconds.
 	geminiInstallCheckTimeout = 12 * time.Second
@@ -36,7 +36,7 @@ const (
 	// provider to list models with the key; each has its own bound.
 	dockerAgentAuthCheckTimeout = 30 * time.Second
 	opencodeV2MigrationTimeout  = 30 * time.Minute
-	defaultAuthCheckTimeout     = 10 * time.Second
+	defaultAuthCheckTimeout     = 20 * time.Second
 	defaultReadinessWorkers     = 4
 )
 

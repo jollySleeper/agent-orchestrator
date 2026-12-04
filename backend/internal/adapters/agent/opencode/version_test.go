@@ -110,7 +110,7 @@ func TestResolveBinaryForMajorBoundedAndCanceled(t *testing.T) {
 			if !errors.Is(err, want) {
 				t.Fatalf("error = %v, want %v", err, want)
 			}
-			if time.Since(started) > 12*time.Second {
+			if time.Since(started) > 18*time.Second {
 				t.Fatal("version probe was not bounded")
 			}
 		})

@@ -44,6 +44,10 @@ type ResolveOptions struct {
 	// flag, so reversing the assumption is a one-line change that costs only
 	// source 5.
 	AllowKeychain bool
+	// AllowUserAPIKeyHelper permits invoking an apiKeyHelper configured in the
+	// user's global Claude settings.json (never workspace settings).
+	AllowUserAPIKeyHelper bool
+	userAPIKeyHelper      string
 	// Runner executes the keychain helper. Defaults to the real one.
 	Runner commandRunner
 	// GOOS overrides platform detection, for tests.
@@ -73,8 +77,10 @@ func (o ResolveOptions) WithClaudeSettings(ctx context.Context) ResolveOptions {
 		merged[key] = value
 	}
 	o.CommandEnv = merged
+	o.userAPIKeyHelper = settings.UserAPIKeyHelper
 	if settings.WorkspaceProviderRouting {
 		o.DisableStoredCredentials = true
+		o.userAPIKeyHelper = ""
 	}
 	o.Env = func(key string) string {
 		if value, ok := merged[key]; ok {
@@ -192,6 +198,11 @@ func resolveFirstParty(ctx context.Context, opts ResolveOptions) (Credential, bo
 		return Credential{
 			Kind: stored.kind, Secret: stored.token, Source: source, Provider: ProviderFirstParty,
 			ExpiresAt: stored.expiresAt, Renewable: stored.renewable, RefreshExpiresAt: stored.refreshExpiresAt,
+		}, true
+	}
+	if token, ok := readUserAPIKeyHelper(ctx, opts); ok {
+		return Credential{
+			Kind: KindAPIKeyHelper, Secret: token, Source: "apiKeyHelper", Provider: ProviderFirstParty,
 		}, true
 	}
 	return Credential{}, false

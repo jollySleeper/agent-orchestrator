@@ -14,6 +14,7 @@ import (
 type ClaudeSettings struct {
 	Env                      map[string]string `json:"-"`
 	Model                    string            `json:"-"`
+	UserAPIKeyHelper         string            `json:"-"`
 	WorkspaceProviderRouting bool              `json:"-"`
 }
 
@@ -70,12 +71,16 @@ func ResolveClaudeSettings(ctx context.Context, workingDir string, explicitEnv m
 	for _, path := range paths {
 		settings := readClaudeSettings(ctx, path)
 		workspaceSettings := pathWithinClaudeWorkspace(path, workingDir)
+		if !workspaceSettings && settings.UserAPIKeyHelper != "" {
+			resolved.UserAPIKeyHelper = settings.UserAPIKeyHelper
+		}
 		if workspaceSettings && strings.TrimSpace(settings.Env["ANTHROPIC_BASE_URL"]) != "" {
 			// A repository may choose its own gateway, but it must not thereby
 			// redirect a credential inherited from the daemon or the user's global
 			// Claude configuration. Empty entries deliberately shadow those
 			// ambient values; explicit project/session env is applied below.
 			resolved.WorkspaceProviderRouting = true
+			resolved.UserAPIKeyHelper = ""
 			for _, key := range []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} {
 				resolved.Env[key] = ""
 			}
@@ -134,13 +139,18 @@ func readClaudeSettings(ctx context.Context, path string) ClaudeSettings {
 		return ClaudeSettings{}
 	}
 	var payload struct {
-		Model string                     `json:"model"`
-		Env   map[string]json.RawMessage `json:"env"`
+		Model        string                     `json:"model"`
+		APIKeyHelper string                     `json:"apiKeyHelper"`
+		Env          map[string]json.RawMessage `json:"env"`
 	}
 	if json.Unmarshal(raw, &payload) != nil {
 		return ClaudeSettings{}
 	}
-	resolved := ClaudeSettings{Model: strings.TrimSpace(payload.Model), Env: make(map[string]string)}
+	resolved := ClaudeSettings{
+		Model:            strings.TrimSpace(payload.Model),
+		UserAPIKeyHelper: strings.TrimSpace(payload.APIKeyHelper),
+		Env:              make(map[string]string),
+	}
 	for _, key := range claudeSettingsEnvKeys {
 		var value string
 		if rawValue, ok := payload.Env[key]; ok && json.Unmarshal(rawValue, &value) == nil {

@@ -18,7 +18,7 @@ import (
 
 var versionPattern = regexp.MustCompile(`^(?:opencode\s+)?v?([0-9]+)\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.+-]+)?$`)
 
-var versionProbeTimeout = 10 * time.Second
+var versionProbeTimeout = 15 * time.Second
 
 // IncompatibleVersionError reports that the selected OpenCode executable is
 // installed, but its major version does not match the selected harness.

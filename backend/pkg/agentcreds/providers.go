@@ -109,6 +109,9 @@ func setAnthropicAuth(request *http.Request, cred Credential) error {
 		request.Header.Set("user-agent", "claude-code/2.1.220")
 	case KindAuthToken:
 		request.Header.Set("authorization", "Bearer "+secret)
+	case KindAPIKeyHelper:
+		request.Header.Set("x-api-key", secret)
+		request.Header.Set("authorization", "Bearer "+secret)
 	default:
 		return fmt.Errorf("agentcreds: credential kind %q cannot authenticate to Anthropic", cred.Kind)
 	}
